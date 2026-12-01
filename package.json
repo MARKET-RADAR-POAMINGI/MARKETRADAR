@@ -1,0 +1,11 @@
+{
+ "name": "market-radar-server",
+ "version": "1.0.0",
+ "type": "module",
+ "private": true,
+ "scripts": {
+  "ciclo": "node engine/run.mjs",
+  "test": "node test/offline.mjs",
+  "test:worker": "node --no-warnings test/worker.mjs"
+ }
+}

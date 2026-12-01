@@ -1,0 +1,12 @@
+# Solo se usi la riga di comando (wrangler). Dal sito di Cloudflare non serve.
+name = "market-radar-index"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "market-radar-index-db"
+database_id = "INCOLLA-QUI-L-ID-DEL-DATABASE"
