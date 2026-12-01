@@ -1,0 +1,83 @@
+name: Market Radar server
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: "Azzera la simulazione (1 = si)"
+        default: "0"
+      force:
+        description: "Esegui subito anche se l'ultimo ciclo e recente (1 = si)"
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: radar
+  cancel-in-progress: false
+
+jobs:
+  ciclo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Carica lo stato (branch data, cifrato)
+        env:
+          DASH_USER: ${{ secrets.DASH_USER }}
+          DASH_PASS: ${{ secrets.DASH_PASS }}
+        run: |
+          mkdir -p state out
+          if [ -z "$DASH_USER" ] || [ -z "$DASH_PASS" ]; then
+            echo "Imposta i secret DASH_USER e DASH_PASS."; exit 1
+          fi
+          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
+            git fetch --depth=1 origin data
+            if git show FETCH_HEAD:state.enc.json > out/in.enc.json 2>/dev/null; then
+              node engine/vault.mjs open out/in.enc.json state/state.json
+            fi
+          fi
+
+      - name: Esegui il ciclo
+        env:
+          STATE_FILE: state/state.json
+          RESET: ${{ github.event.inputs.reset == '1' && '1' || '' }}
+          FORCE: ${{ github.event.inputs.force == '1' && '1' || '' }}
+          THRESHOLD: ${{ vars.THRESHOLD }}
+          SIM_START: ${{ vars.SIM_START }}
+          SIM_PER_POS: ${{ vars.SIM_PER_POS }}
+          SIM_MAX_OPEN: ${{ vars.SIM_MAX_OPEN }}
+          BROKER: ${{ vars.BROKER }}
+          BROKER_MODE: ${{ vars.BROKER_MODE }}
+          BROKER_PER_POS: ${{ vars.BROKER_PER_POS }}
+          BROKER_MAX_OPEN: ${{ vars.BROKER_MAX_OPEN }}
+          DAILY_LOSS_LIMIT_PCT: ${{ vars.DAILY_LOSS_LIMIT_PCT }}
+          KILL_SWITCH: ${{ vars.KILL_SWITCH }}
+          LIVE_CONFIRM: ${{ vars.LIVE_CONFIRM }}
+          ALPACA_KEY: ${{ secrets.ALPACA_KEY }}
+          ALPACA_SECRET: ${{ secrets.ALPACA_SECRET }}
+        run: node engine/run.mjs
+
+      - name: Pubblica lo stato cifrato
+        env:
+          DASH_USER: ${{ secrets.DASH_USER }}
+          DASH_PASS: ${{ secrets.DASH_PASS }}
+        run: |
+          [ -f state/state.json ] || exit 0
+          rm -rf pub && mkdir pub
+          node engine/vault.mjs seal state/state.json pub/state.enc.json
+          cd pub
+          git init -q -b data
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          git add state.enc.json
+          git commit -q -m "stato $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
