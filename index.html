@@ -408,6 +408,35 @@ footer b{color:var(--dim)}
 .srv-badge.live{background:rgba(255,92,108,.14);color:var(--down);border:1px solid rgba(255,92,108,.4)}
 .srv-badge.off{background:var(--panel3);color:var(--dim2);border:1px solid var(--line2)}
 @media(max-width:700px){#srvCard .sim-kpis{grid-template-columns:repeat(2,1fr)}}
+
+/* ---------- guadagni / perdite in vista + collegamento broker ---------- */
+.pnl-strip{margin:0 0 16px;display:none}
+.pnl-strip.on{display:block}
+.pnl-row{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.pnl-row.real{border-color:rgba(255,92,108,.45)}
+.pnl-row.paper{border-color:rgba(74,168,255,.4)}
+.pnl-h{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin-bottom:8px}
+.pnl-tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.pnl-t .k{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim2);font-weight:700}
+.pnl-t .v{font-family:var(--mono);font-size:21px;font-weight:700;margin-top:3px;line-height:1.1}
+.pnl-t .s{font-family:var(--mono);font-size:11px;color:var(--dim2);margin-top:3px}
+@media(max-width:900px){.pnl-tiles{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:520px){.pnl-tiles{grid-template-columns:repeat(2,1fr)}.pnl-t .v{font-size:18px}}
+.bk-ov{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:flex-start;justify-content:center;z-index:90;overflow:auto;padding:24px 12px}
+.bk-ov.on{display:flex}
+.bk-card{background:var(--panel);border:1px solid var(--line2);border-radius:14px;max-width:680px;width:100%;padding:20px 22px;color:var(--txt)}
+.bk-card h3{margin:0 0 4px;font-size:18px}
+.bk-card h4{margin:18px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+.bk-card p,.bk-card li{font-size:13px;line-height:1.65;color:var(--dim)}
+.bk-card ol{padding-left:20px;margin:6px 0}
+.bk-chk{list-style:none;padding:0}
+.bk-chk li{padding:3px 0}
+.bk-ok{color:var(--up);font-weight:700}.bk-no{color:var(--down);font-weight:700}.bk-wait{color:var(--dim2);font-weight:700}
+.bk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0}
+.bk-code{font-family:var(--mono);font-size:12.5px;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:3px 8px;color:var(--txt)}
+.bk-warn{background:rgba(255,92,108,.09);border:1px solid rgba(255,92,108,.4);border-radius:9px;padding:10px 12px;margin:10px 0;color:var(--txt)}
+.bk-card a{color:var(--blue)}
+.bk-x{float:right}
 </style>
 </head>
 <body>
@@ -467,6 +496,7 @@ footer b{color:var(--dim)}
 </div>
 
 <div class="wrap">
+  <div class="pnl-strip" id="pnlStrip"></div>
 
   <div class="notice">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
@@ -766,6 +796,7 @@ footer b{color:var(--dim)}
 
 <div class="toasts" id="toasts"></div>
 
+<div class="bk-ov" id="bkOv"><div class="bk-card" id="bkCard"></div></div>
 <script>
 "use strict";
 
@@ -2817,7 +2848,7 @@ function srvRender(){
   const B = d.broker || {};
   const mode = B.enabled ? B.mode : "off";
   const badge = '<span class="srv-badge ' + mode + '">' + (mode === "live" ? "REALE" : mode === "paper" ? "PAPER" : "SPENTO") + '</span>';
-  let bx = '<div class="srv-box"><div>' + badge + '<b>Broker esterno</b> ' +
+  let bx = '<div class="srv-box"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span>' + badge + '<b>Broker esterno</b></span><button class="srv-btn" id="brkOpen" type="button" style="margin:0 0 0 auto">' + (B.enabled ? 'Gestisci broker' : 'Collega broker') + '</button></div><div>' +
     (mode === "live" ? "&mdash; <span style=\"color:var(--down)\">ordini con denaro reale</span>" : mode === "paper" ? "&mdash; conto di prova, nessun denaro reale" : "&mdash; non collegato: la simulazione resta virtuale") + '</div>';
   if(B.error) bx += '<div style="color:var(--down)">' + esc(B.error) + '</div>';
   if(B.halted) bx += '<div style="color:var(--gold)">&#9888; ' + esc(B.halted) + '</div>';
@@ -2846,6 +2877,8 @@ function srvRender(){
       ((d.health.errors && d.health.errors.length) ? ' &middot; <span style="color:var(--gold)">' + esc(d.health.errors[0]) + '</span>' : "") + '</div>';
   }
   body.innerHTML = h;
+  const bo = $("brkOpen"); if(bo) bo.addEventListener("click", openBroker);
+  renderPnl();
   body.querySelectorAll(".srv-tabs button").forEach(b => b.addEventListener("click", () => { SRV.tab = b.dataset.t; srvRender(); }));
 }
 
@@ -2905,6 +2938,158 @@ updateCountdown = function(){
   }else{
     kn.textContent = "—"; ks.textContent = "in attesa del server";
   }
+};
+
+/* ============================================================
+   GUADAGNI / PERDITE IN VISTA + COLLEGAMENTO BROKER
+   ============================================================ */
+const fmtN = (v, d) => v.toLocaleString("it-IT", { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d });
+const pnlCol = v => v > 0 ? "var(--up)" : (v < 0 ? "var(--down)" : "var(--txt)");
+const pnlS = (v, d) => (v > 0 ? "+" : "") + fmtN(v, d);
+
+function pnlDelta(map, key, base){
+  const r = srvRows(map, base).find(x => x.k === key);
+  if(r && r.eq != null) return r.eq;
+  return map && map[key] ? map[key].pnl : 0;
+}
+function pnlTile(k, v, sub, col){
+  return '<div class="pnl-t"><div class="k">' + k + '</div><div class="v" style="color:' + (col || "var(--txt)") + '">' + v + '</div>' + (sub ? '<div class="s">' + sub + '</div>' : '') + '</div>';
+}
+
+function renderPnl(){
+  const el = $("pnlStrip"); if(!el) return;
+  if(!SRV.ok || !SRV.data || !SRV.data.totals){ el.className = "pnl-strip"; el.innerHTML = ""; return; }
+  const d = SRV.data, st = d.stats || { daily: {}, monthly: {}, yearly: {} }, T = d.totals, start = d.cfg ? d.cfg.start : 10000;
+  const today = romeFmt.format(new Date()), mon = today.slice(0, 7), yr = today.slice(0, 4);
+  const dD = pnlDelta(st.daily, today, start), dM = pnlDelta(st.monthly, mon, start), dY = pnlDelta(st.yearly, yr, start);
+  let h = '<div class="pnl-row"><div class="pnl-h">Simulazione virtuale <span style="font-weight:600;text-transform:none;letter-spacing:0">· nessun denaro reale</span></div><div class="pnl-tiles">' +
+    pnlTile("Capitale", fmtN(T.equity, 0), "iniziale " + fmtN(start, 0)) +
+    pnlTile("Oggi", pnlS(dD), "", pnlCol(dD)) +
+    pnlTile("Questo mese", pnlS(dM), "", pnlCol(dM)) +
+    pnlTile("Quest'anno", pnlS(dY), "", pnlCol(dY)) +
+    pnlTile("Aperto adesso", pnlS(T.unreal), T.open + " posizioni", pnlCol(T.unreal)) +
+    pnlTile("Totale", pnlS(T.pnl), pnlS(T.pct) + "%", pnlCol(T.pnl)) +
+  '</div></div>';
+
+  const B = d.broker || {};
+  let brkDay = null;
+  if(B.enabled && B.account){
+    const bs = B.stats || { daily: {}, monthly: {}, yearly: {} }, a = B.account;
+    const bDay = a.lastEquity ? a.equity - a.lastEquity : pnlDelta(bs.daily, today, null);
+    const bM = pnlDelta(bs.monthly, mon, null), bY = pnlDelta(bs.yearly, yr, null);
+    const open = (B.positions || []).reduce((s2, p) => s2 + (p.pl || 0), 0);
+    brkDay = bDay;
+    const live = B.mode === "live";
+    h += '<div class="pnl-row ' + (live ? "real" : "paper") + '"><div class="pnl-h"><span class="srv-badge ' + (live ? "live" : "paper") + '">' + (live ? "REALE" : "PAPER") + '</span>Conto broker ' +
+      '<span style="font-weight:600;text-transform:none;letter-spacing:0">· ' + (live ? "denaro reale" : "conto di prova, nessun denaro reale") + '</span></div><div class="pnl-tiles">' +
+      pnlTile("Capitale conto", fmtN(a.equity, 0), esc(a.currency || "")) +
+      pnlTile("Oggi", pnlS(bDay), "", pnlCol(bDay)) +
+      pnlTile("Questo mese", bM == null ? "—" : pnlS(bM), "", bM == null ? "" : pnlCol(bM)) +
+      pnlTile("Quest'anno", bY == null ? "—" : pnlS(bY), "", bY == null ? "" : pnlCol(bY)) +
+      pnlTile("Aperto adesso", pnlS(open), (B.positions || []).length + " posizioni", pnlCol(open)) +
+      pnlTile("Ordini oggi", String(((bs.daily[today] || {}).buys || 0) + ((bs.daily[today] || {}).sells || 0)), B.marketOpen === false ? "mercato USA chiuso" : "") +
+    '</div></div>';
+  }
+  el.className = "pnl-strip on";
+  el.innerHTML = h;
+  try{ document.title = (dD > 0 ? "▲ +" : dD < 0 ? "▼ " : "") + fmtN(dD, 0) + " · Market Radar"; }catch(e){}
+}
+
+// il blocco appare subito anche dallo stato conservato dopo un refresh
+const _srvRestorePlain = srvRestore;
+srvRestore = function(){ _srvRestorePlain(); try{ renderPnl(); }catch(e){} };
+
+function bkCopy(btn, text){
+  const done = () => { const o = btn.textContent; btn.textContent = "Copiato"; setTimeout(() => { btn.textContent = o; }, 1200); };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+  else{ const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); try{ document.execCommand("copy"); done(); }catch(e){} t.remove(); }
+}
+function bkLine(name, value, note){
+  return '<div class="bk-row"><span class="bk-code">' + esc(name) + '</span>' +
+    '<button class="srv-btn bk-cp" type="button" data-copy="' + esc(name) + '">Copia nome</button>' +
+    (value != null ? '<span>=</span><span class="bk-code">' + esc(value) + '</span><button class="srv-btn bk-cp" type="button" data-copy="' + esc(value) + '">Copia valore</button>' : '') +
+    (note ? '<span style="font-size:12px;color:var(--dim2)">' + note + '</span>' : '') + '</div>';
+}
+
+function openBroker(){
+  const d = SRV.data || {}, B = d.broker || {}, repo = SRV.repo || "";
+  const gh = repo ? "https://github.com/" + repo : "https://github.com";
+  const ok = '<span class="bk-ok">✔</span>', no = '<span class="bk-no">✘</span>', wait = '<span class="bk-wait">○</span>';
+  const noKeys = B.error && /Mancano i secret/.test(B.error);
+  const cfgOk = B.enabled;
+  const conn = !!B.account;
+  const mode = B.enabled ? (B.mode === "live" ? "REALE" : "PAPER") : "spento";
+  const nOrders = (B.orders || []).length;
+
+  let h = '<button class="srv-btn bk-x" type="button" id="bkClose">Chiudi</button><h3>Collega un broker</h3>' +
+    '<p>Il server di GitHub invia gli ordini al tuo conto Alpaca (azioni/ETF USA e crypto principali). Le chiavi restano nei <i>Secret</i> del tuo repository: il cruscotto non le vede e non passano da qui.</p>' +
+    '<h4>Stato attuale</h4><ul class="bk-chk">' +
+    '<li>' + (noKeys ? no : (cfgOk ? ok : wait)) + ' Chiavi e impostazioni ' + (noKeys ? '— mancano <b>ALPACA_KEY</b> / <b>ALPACA_SECRET</b>' : (cfgOk ? '' : '— broker non ancora configurato')) + '</li>' +
+    '<li>' + (conn ? ok : (cfgOk ? no : wait)) + ' Connessione al conto ' + (conn ? '— capitale ' + fmtN(B.account.equity, 2) + ' ' + esc(B.account.currency || "") : (B.errors && B.errors[0] ? '— ' + esc(B.errors[0].msg) : '— verrà verificata al prossimo ciclo')) + '</li>' +
+    '<li>' + (cfgOk ? ok : wait) + ' Modalità: <b>' + mode + '</b></li>' +
+    '<li>' + (nOrders ? ok : wait) + ' Ordini inviati: <b>' + nOrders + '</b></li>' +
+    (B.halted ? '<li>' + no + ' ' + esc(B.halted) + '</li>' : '') + '</ul>';
+
+  h += '<h4>1 · Prova con conto PAPER (nessun denaro reale)</h4><ol>' +
+    '<li>Crea un conto su <a href="https://alpaca.markets" target="_blank" rel="noopener">alpaca.markets</a> e genera le chiavi del conto <b>Paper Trading</b> (API Key e Secret).</li>' +
+    '<li>Apri <a href="' + gh + '/settings/secrets/actions/new" target="_blank" rel="noopener">la pagina dei Secret</a> e crea due secret (uno alla volta):' + bkLine("ALPACA_KEY", null, "← la tua API Key") + bkLine("ALPACA_SECRET", null, "← il tuo Secret") + '</li>' +
+    '<li>Apri <a href="' + gh + '/settings/variables/actions/new" target="_blank" rel="noopener">la pagina delle Variabili</a> e crea tre variabili (una alla volta):' + bkLine("BROKER", "alpaca") + bkLine("BROKER_MODE", "paper") + bkLine("BROKER_PER_POS", "1000", "importo per posizione") + '</li>' +
+    '<li>Vai su <a href="' + gh + '/actions/workflows/radar.yml" target="_blank" rel="noopener">Actions → Market Radar server</a>, premi <b>Run workflow</b> con <code>force = 1</code>. Dopo un minuto riapri questa finestra: i segni sopra diventano ✔.</li></ol>';
+
+  h += '<h4>2 · Passaggio al conto REALE</h4>' +
+    '<div class="bk-warn"><b>Attenzione:</b> con la modalità reale gli ordini usano denaro vero. Le regole di questo programma sono semplici e la simulazione non garantisce guadagni. Passa al reale solo dopo aver osservato il conto PAPER per un periodo lungo, e con un importo che puoi permetterti di perdere. Verifica prima che Alpaca apra conti reali per la tua residenza.</div><ol>' +
+    '<li>Sostituisci i due Secret con le chiavi del conto <b>live</b> (stessa pagina dei Secret: <b>ALPACA_KEY</b> e <b>ALPACA_SECRET</b>).</li>' +
+    '<li>Imposta queste variabili (se esistono già, modificale da <a href="' + gh + '/settings/variables/actions" target="_blank" rel="noopener">questa pagina</a>):' + bkLine("BROKER_MODE", "live") + bkLine("LIVE_CONFIRM", "SI_USA_DENARO_REALE", "senza questa frase gli ordini restano bloccati") + bkLine("BROKER_PER_POS", "50", "importo REALE per ogni posizione: scegli il tuo") + bkLine("DAILY_LOSS_LIMIT_PCT", "3", "facoltativa: sospende i nuovi acquisti se il conto perde il 3% in un giorno") + '</li>' +
+    '<li>Lancia il workflow come sopra. Il riquadro in alto diventa rosso con il badge <b>REALE</b>.</li></ol>' +
+    '<h4>Interruttore di emergenza</h4><p>Per bloccare subito i nuovi acquisti imposta la variabile ' + bkLine("KILL_SWITCH", "1") + ' dalla <a href="' + gh + '/settings/variables/actions" target="_blank" rel="noopener">pagina delle Variabili</a>. Per tornare al conto di prova metti <b>BROKER_MODE</b> = <b>paper</b>. Le posizioni già aperte si chiudono quando la simulazione le chiude.</p>';
+
+  $("bkCard").innerHTML = h;
+  $("bkOv").classList.add("on");
+  $("bkClose").addEventListener("click", closeBroker);
+  $("bkCard").querySelectorAll(".bk-cp").forEach(b => b.addEventListener("click", () => bkCopy(b, b.dataset.copy)));
+}
+function closeBroker(){ $("bkOv").classList.remove("on"); }
+$("bkOv").addEventListener("click", e => { if(e.target === $("bkOv")) closeBroker(); });
+document.addEventListener("keydown", e => { if(e.key === "Escape") closeBroker(); });
+
+// ---- l'elenco degli strumenti arriva dal server: niente più proxy gratuiti nel browser ----
+function applyServerAssets(){
+  const sd = SRV.data;
+  if(!(SRV.ok && sd && sd.assets && sd.assets.length)) return false;
+  const assets = sd.assets.map(a => Object.assign({}, a));
+  assets.forEach(a => { a.sig = computeSignal(a); });
+  assets.sort((x, y) => y.sig.score - x.sig.score);
+  S.assets = assets;
+  S.bySym = {};
+  assets.forEach(a => { S.bySym[a.sym] = a; });
+  S.lastCycle = new Date(sd.assetsAt || sd.updatedAt || Date.now());
+  S.srcY = (sd.health && sd.health.yahoo) || "OK";
+  S.srcC = (sd.health && sd.health.crypto) || "OK";
+  try{ checkAlerts(); }catch(e){}
+  try{ updatePortfolio(); }catch(e){}
+  try{ renderSignals(); renderReport(); }catch(e){}
+  const allOk = S.srcY === "OK" && S.srcC === "OK";
+  $("dot").className = "dot " + (allOk ? "pulse" : "warn");
+  $("statusTxt").textContent = allOk ? "Live · " + assets.length + " strumenti" : "Dati parziali · " + assets.length + " strumenti";
+  $("refreshLbl").textContent = "Aggiorna";
+  try{ render(); }catch(e){}
+  return true;
+}
+const _refreshPlain = refresh;
+refresh = async function(manual){
+  if(SRV.ok && SRV.data && SRV.data.assets && SRV.data.assets.length){
+    if(manual) await srvFetch();
+    applyServerAssets();
+    if(manual) toast("Aggiornamento completato", S.assets.length + " strumenti dal server", "info");
+    return;
+  }
+  if(SRV.cred && !SRV.err) return;          // si attendono i dati del server: niente proxy gratuiti in parallelo
+  return _refreshPlain(manual);
+};
+const _srvFetchPlain = srvFetch;
+srvFetch = async function(){
+  await _srvFetchPlain();
+  try{ applyServerAssets(); }catch(e){}
 };
 
 /* ============================================================

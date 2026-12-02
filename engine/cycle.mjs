@@ -57,6 +57,14 @@ export async function runCycleCore(state, env, opts = {}){
       "capitale " + totals.equity.toFixed(0) + " (" + (totals.pnl >= 0 ? "+" : "") + totals.pnl.toFixed(0) + ")", now);
   }
 
+  // elenco completo per il cruscotto (il browser non deve più scaricare nulla dai proxy)
+  state.assets = res.assets.map(a => ({
+    sym: a.sym, ysym: a.ysym, name: a.name, label: a.label, cls: a.cls, region: a.region,
+    price: a.price, chg24: a.chg24, chg7: a.chg7, series: a.series.map(v => +Number(v).toPrecision(6)), tf: a.tf,
+    high52: a.high52, low52: a.low52, volume: a.volume, mcap: a.mcap, longName: a.longName, src: a.src
+  }));
+  state.assetsAt = now;
+
   state.signals = res.assets.filter(a => a.sig.state === "buy").slice(0, 40)
     .map(a => ({ sym: a.sym, name: a.longName, cls: a.cls, price: a.price, score: a.sig.score }));
   state.totals = { equity: totals.equity, cash: totals.cash, realized: totals.realized, unreal: totals.unreal, pnl: totals.pnl, pct: totals.pct, open: totals.openCount, today: dayKey(now) };

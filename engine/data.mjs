@@ -72,11 +72,13 @@ export async function collectAssets(deps = {}, opts = {}){
   const tasks = groups.map(g => () => yahoo(g, "3mo"));
   tasks.push(() => crypto(cry));
 
-  const settled = await pool(tasks, 4);
-  const failed = [];
-  settled.forEach((r, i) => { if(r.status !== "fulfilled") failed.push(i); });
-  if(failed.length){
-    await new Promise(res => setTimeout(res, 1500));
+  const rounds = opts.universe ? 1 : 3;          // elenco completo: fino a 3 ritentativi con pause crescenti
+  const settled = await pool(tasks, opts.universe ? 4 : 3);
+  for(let round = 0; round < rounds; round++){
+    const failed = [];
+    settled.forEach((r, i) => { if(r.status !== "fulfilled") failed.push(i); });
+    if(!failed.length) break;
+    await new Promise(res => setTimeout(res, 1500 * (round + 1)));
     const retry = await pool(failed.map(i => tasks[i]), 2);
     retry.forEach((r, k) => { if(r.status === "fulfilled") settled[failed[k]] = r; });
   }
